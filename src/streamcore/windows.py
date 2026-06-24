@@ -48,7 +48,7 @@ _BucketData = dict[str, _Accumulator]
 def _emit_bucket(start: float, end: float, data: _BucketData) -> list[WindowResult]:
     results: list[WindowResult] = []
     for key, acc in data.items():
-        results,append(
+        results.append(
             WindowResult(
                 key=key,
                 start=start,
@@ -58,6 +58,8 @@ def _emit_bucket(start: float, end: float, data: _BucketData) -> list[WindowResu
             )
         )
     return results
+
+
 
 
 class TumblingWindow:
@@ -83,38 +85,117 @@ class TumblingWindow:
         return self._max_ts - self._lateness
 
     def push(self, event: Event) -> list[WindowResult]:
-        raise NotImplementedError
+        window_start = float = math.floor(event.timestamp / self._size) * self._size
+        window_end = float = window_start + self._size
+
+        if event.timestamp > self._max_ts:
+            self._max_ts = event.timestamp
+
+        wm: float = self.watermark
+
+        if wm >= window_end:
+            self.late_dropped += 1
+        else:
+            bucket_key: _BucketKey = (window_start, window_end)
+            bucket: _BucketData = self._buckets.setdefault(bucket_key, {})
+            acc: _Accumulator = bucket.setdefault(event.key, _Accumulator())
+            acc.add(event.value)
+
+        return self._close_completed(wm)
 
     def flush(self) -> list[WindowResult]:
         """Close and return all remaining open windows (end of stream)."""
-        raise NotImplementedError
+        results: list[WindowResult] = []
+        for (start, end), data in self._buckets.items():
+            results.extend(_emit_bucket(start, end, data))
+        self._buckets.clear()
+        return results
 
     @property
     def open_window_count(self) -> int:
         """Number of currently-open (not-yet-emitted) windows. Must stay bounded
         as the watermark advances — closed windows are evicted, not retained."""
-        raise NotImplementedError
-
+        return len(self._buckets)
+    
+    def _close_completed(self, wm: float) -> list[WindowResult]:
+        results: list[WindowResult] = []
+        to_close: list[_BucketKey] = [
+            bk for bk in self._buckets if wm >= bk[1]
+        ]
+        for bk in to_close:
+            data: _BucketData = self._buckets.pop(bk)
+            results.extend(_emit_bucket(bk[0], bk[1], data))
+        return results
 
 class SlidingWindow:
     """Overlapping windows of width `size`, advanced every `slide`. An event is
     folded into every window that covers its timestamp (exactly once each)."""
 
     def __init__(self, size: float, slide: float, allowed_lateness: float = 0.0) -> None:
-        raise NotImplementedError
+        self._size: float = size
+        self._slide: float = slide
+        self._lateness: float = allowed_lateness
+        self._max_ts: float = float("-inf")
+        self._buckets: dict[_BucketKey, _BucketData] = {}
+        self.late_dropped: int = 0
 
     @property
     def watermark(self) -> float:
-        raise NotImplementedError
+        if self._max_ts == float("-inf"):
+            return float("-inf")
+        return self._max_ts - self._lateness
 
     def push(self, event: Event) -> list[WindowResult]:
-        raise NotImplementedError
+        if event.timestamp > self._max_ts:
+            self._max_ts = event.timestamp
+
+        wm: float = self.watermark
+
+        raw: float = (event.timestamp - self._size) / self.slide + 1
+        earliest_start: float = math.floor(raw) * self.slide
+        latest_start: float = math.floor(event.timestamp / self.slide) * self.slide
+
+        folded: bool = False
+        start: float = earliest_start
+        while start <= latest_start:
+            window_end: float = start + self._size
+            
+            if wm >= window_end:
+                bucket_key: _BucketKey = (start, window_end)
+                bucket: _BucketData = self._buckets.setdefault(bucket_key, {})
+                acc: _Accumulator = bucket.setdefault(event.key, _Accumulator())
+                acc.add(event.value)
+                folded = True
+            start += self._slide
+
+        if not folded:
+            self.late_dropped += 1
+
+        return self._close_completed(wm)    
 
     def flush(self) -> list[WindowResult]:
-        raise NotImplementedError
+        return len(self._buckets)
+    
+    def _close_completed(self, wm: float) -> list[WindowResult]:
+        results: list[WindowResult] = []
+        to_close: list[_BucketKey] = [
+            bk for bk in self._buckets if wm >= bk[1]
+        ]
+        for bk in to_close:
+            data: _BucketData = self._buckets.pop(bk)
+            results.extend(_emit_bucket(bk[0], bk[1], data))
+        return results
 
     @property
     def open_window_count(self) -> int:
         """Number of currently-open (not-yet-emitted) windows. Must stay bounded
         as the watermark advances — closed windows are evicted, not retained."""
-        raise NotImplementedError
+    def _close_completed(self, wm: float) -> list[WindowResult]:
+        results: list[WindowResult] = []
+        to_close: list[_BucketKey] = [
+            bk for bk in self._buckets if wm >= bk[1]
+        ]
+        for bk in to_close:
+            data: _BucketData = self._buckets.pop(bk)
+            results.extend(_emit_bucket(bk[0], bk[1], data))
+        return results
