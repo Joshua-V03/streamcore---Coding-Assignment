@@ -26,7 +26,6 @@ class RunningStats:
         self._mean += delta / self._count
         delta2 = x - self._mean
         self._m2 += delta * delta2
-        
 
     @property
     def count(self) -> int:
@@ -59,12 +58,12 @@ class RunningStats:
         """Combine another partition's stats into this one, in O(1)."""
         if other._count == 0:
             return self
-        if self.count == 0:
+        if self._count == 0:
             self._count = other._count
             self._mean = other._mean
             self._m2 = other._m2
             return self
-        
+
         total = self._count + other._count
         diff = other._mean - self._mean
         correction = diff * diff * self._count * other._count / total
@@ -73,10 +72,12 @@ class RunningStats:
         self._count = total
         return self
 
+
 class ReservoirSampler:
     """Uniform fixed-size sample of `k` items from an unbounded stream, O(k)
     memory. The RNG is injected for deterministic tests. The sample must be
     statistically uniform over stream position."""
+
     __slots__ = ("_k", "_rng", "_reservoir", "_total_seen")
 
     def __init__(self, k: int, rng: Random | None = None) -> None:
@@ -86,7 +87,7 @@ class ReservoirSampler:
         self._total_seen: int = 0
 
     def push(self, item: object) -> None:
-        self.total_seen += 1
+        self._total_seen += 1
         if len(self._reservoir) < self._k:
             self._reservoir.append(item)
         else:
@@ -117,8 +118,8 @@ class P2Quantile:
         self._desired_positions: list[float] = []
         self._count: int = 0
 
-    def push(self, x: float) -> None:
-        self._height.sort()
+    def _setup_markers(self) -> None:
+        self._heights.sort()
         self._positions = [1, 2, 3, 4, 5]
         p = self._p
         self._desired_positions = [
@@ -136,11 +137,12 @@ class P2Quantile:
             if self._count == 5:
                 self._setup_markers()
             return
-        
+
         heights = self._heights
         pos = self._positions
         desired = self._desired_positions
 
+        # Find the cell that x falls into
         if x < heights[0]:
             heights[0] = x
             cell = 0
@@ -156,9 +158,11 @@ class P2Quantile:
         else:
             cell = 3
 
+        # Increment positions of markers to the right of the cell
         for i in range(cell + 1, 5):
             pos[i] += 1
 
+        # Update desired positions
         desired[1] += self._p / 2.0
         desired[2] += self._p
         desired[3] += (1.0 + self._p) / 2.0
@@ -167,57 +171,60 @@ class P2Quantile:
         for i in range (1, 4):
             drift = desired[i] - pos[i]
             needs_move_right = drift >= 1.0 and (pos[i + 1] - pos[i]) > 1
-            needs_move_left = drift <= -1.0 and (pos[i - 1] - pos[i]) > 1
-        
-        if needs_move_right or needs_move_left:
-            direction = 1 if drift > 0 else -1
-            new_height = self._parabolic(i, direction)
+            needs_move_left = drift <= -1.0 and (pos[i] - pos[i - 1]) > 1
 
-            if heights[i - 1] < new_height < heights[i + 1]:
-                heights[i] = new_height
-            else:
-                heights[i] = self._linear(i, direction)
+            if needs_move_right or needs_move_left:
+                direction = 1 if drift > 0 else -1
+                new_height = self._parabolic_adjust(i, direction)
 
-            pos[i] += direction
-        def _parabolic_adjust(self, i: int, d: int) -> float:
-            heights = self._heights
-            pos = self._positions
+                if heights[i - 1] < new_height < heights[i + 1]:
+                    heights[i] = new_height
+                else:
+                    heights[i] = self._linear_adjust(i, direction)
 
-            current_height = heights[i]
-            current_pos = pos[i]
+                pos[i] += direction
 
-            left_pos = pos[i - 1]
-            right_pos = pos[i + 1]
-            left_height = heights[i - 1]
-            right_height = heights[i + 1]
+    def _parabolic_adjust(self, i: int, direction: int) -> float:
+        heights = self._heights
+        pos = self._positions
 
-            right_part = (current_pos - left_pos + direction) * (right_height - current_height)
-            left_part = right_part / (right_pos - current_pos)
+        current_height = heights[i]
+        current_pos = pos[i]
 
-            left_part = (right_pos - current_pos - direction) * (current_height - left_height)
-            left_part = left_part / (current_pos - left_pos)
+        left_pos = pos[i - 1]
+        right_pos = pos[i + 1]
+        left_height = heights[i - 1]
+        right_height = heights[i + 1]
 
-            result = current_height + (direction / (right_pos - left_pos)) * (right_part + left_part)
-            return result
-        
-        def _linear_adjust(self, i: int, d: int) -> float:
-            heights = self._heights
-            pos = self._positions
-            neighbour = i + direction
-            slope = (heights[neighbour]  - heights[i]) / (pos[neighbour] - pos[i])
-            return heights[i] + direction * slope
-        
+        right_part = (current_pos - left_pos + direction) * (right_height - current_height)
+        right_part = right_part / (right_pos - current_pos)
+
+        left_part = (right_pos - current_pos - direction) * (current_height - left_height)
+        left_part = left_part / (current_pos - left_pos)
+
+        result = current_height + (direction / (right_pos - left_pos)) * (right_part + left_part)
+        return result
+
+    def _linear_adjust(self, i: int, direction: int) -> float:
+        heights = self._heights
+        pos = self._positions
+        neighbour = i + direction
+        slope = (heights[neighbour] - heights[i]) / (pos[neighbour] - pos[i])
+        return heights[i] + direction * slope
+
     @property
     def value(self) -> float:
         if self._count == 0:
             return 0.0
-        
-        if self._count <= 5:
+
+        if self._count < 5:
             sorted_values = sorted(self._heights)
             position = self._p * (len(sorted_values) - 1)
             lower_index = int(position)
             upper_index = min(lower_index + 1, len(sorted_values) - 1)
             fraction = position - lower_index
-            return sorted_values[lower_index] + fraction * (sorted_values[upper_index] - sorted_values[lower_index])
+            return sorted_values[lower_index] + fraction * (
+                sorted_values[upper_index] - sorted_values[lower_index]
+            )
 
         return self._heights[2]

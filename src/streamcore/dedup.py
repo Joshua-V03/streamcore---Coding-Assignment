@@ -20,7 +20,7 @@ class BoundedDedup:
     def _evict(self) -> None:
         now = self._clock.now()
         cutoff = now - self.ttl
-        expired = [k for k, ts in self._seen.items() if ts < cutoff]
+        expired = [k for k, ts in self._seen.items() if ts <= cutoff]
         for k in expired:
             del self._seen[k]
 
@@ -30,7 +30,6 @@ class BoundedDedup:
         self._evict()
         now = self._clock.now()
         if key in self._seen:
-            self._seen[key] = now
             return True
         self._seen[key] = now
         return False

@@ -21,7 +21,7 @@ from typing import Any
 
 class Pipeline:
     def __init__(self, source: AsyncIterator[Any]) -> None:
-        self. source: AsyncIterator[Any] = source
+        self._source: AsyncIterator[Any] = source
         self._stages: list[tuple[Callable[[Any], Any], bool]] = []
 
     def map(self, fn: Callable[[Any], Any]) -> Pipeline:
@@ -31,9 +31,8 @@ class Pipeline:
     def filter(self, pred: Callable[[Any], bool]) -> Pipeline:
         self._stages.append((pred, True))
         return self
-    
+
     def _apply_stages(self, item: Any) -> tuple[bool, Any]:
-        value: Any = item
         for fn, is_filter in self._stages:
             if is_filter:
                 if not fn(item):
@@ -51,27 +50,27 @@ class Pipeline:
         """Drive the source through the stages into the sink. Returns the number
         of items dispatched to the sink."""
         sem = asyncio.Semaphore(max_in_flight)
-        count:0
-        
+        count: int = 0
+
         try:
             async with asyncio.TaskGroup() as tg:
-                async for raw_item in self.source:
+                async for raw_item in self._source:
                     keep, transformed = self._apply_stages(raw_item)
                     if not keep:
                         continue
-                        await sem.acquire()
-                        count += 1
-                        tg.create_task(self._dispatch(sink, transformed, sem))
+                    await sem.acquire()
+                    count += 1
+                    tg.create_task(self._invoke_sink(sink, transformed, sem))
         finally:
-            aclose = getattr(self.source, "aclose", None)
+            aclose = getattr(self._source, "aclose", None)
             if aclose is not None:
                 await aclose()
 
         return count
-    
+
     @staticmethod
     async def _invoke_sink(
-        sink: Callable[[Any], Awaitable[None]], 
+        sink: Callable[[Any], Awaitable[None]],
         item: Any,
         sem: asyncio.Semaphore,
     ) -> None:
