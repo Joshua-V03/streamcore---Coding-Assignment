@@ -1,0 +1,11 @@
+{"type": "session_start", "t": 1782316784911, "python": "3.14.3", "root": "C:\\Users\\joshu\\OneDrive\\Desktop\\candidate\\candidate"}
+{"type": "seed", "t": 1782316784913, "rel": "src\\streamcore\\clock.py", "bytes": 1028, "totalLines": 42, "addedLines": 42, "removedLines": 0, "hash": "c4eddb03197b06db"}
+{"type": "seed", "t": 1782316784915, "rel": "src\\streamcore\\dedup.py", "bytes": 1052, "totalLines": 30, "addedLines": 30, "removedLines": 0, "hash": "5ae2b644b2d77f17"}
+{"type": "seed", "t": 1782316784916, "rel": "src\\streamcore\\pipeline.py", "bytes": 1372, "totalLines": 40, "addedLines": 40, "removedLines": 0, "hash": "6e1edf78e7773b68"}
+{"type": "seed", "t": 1782316784918, "rel": "src\\streamcore\\stats.py", "bytes": 2364, "totalLines": 88, "addedLines": 88, "removedLines": 0, "hash": "9d1d2b178f8b2642"}
+{"type": "seed", "t": 1782316784920, "rel": "src\\streamcore\\windows.py", "bytes": 2635, "totalLines": 87, "addedLines": 87, "removedLines": 0, "hash": "cbead13fb3971e2b"}
+{"type": "seed", "t": 1782316784921, "rel": "src\\streamcore\\__init__.py", "bytes": 549, "totalLines": 23, "addedLines": 23, "removedLines": 0, "hash": "82ec4fd3543166c1"}
+{"type": "seed", "t": 1782316784922, "rel": "tests\\test_examples.py", "bytes": 2502, "totalLines": 94, "addedLines": 94, "removedLines": 0, "hash": "e544518201237195"}
+{"type": "edit", "t": 1782320220512, "rel": "src\\streamcore\\stats.py", "bytes": 7069, "totalLines": 223, "addedLines": 155, "removedLines": 20, "hash": "c7391119fa3f4ab8"}
+{"type": "edit", "t": 1782320223328, "rel": "src\\streamcore\\dedup.py", "bytes": 1491, "totalLines": 43, "addedLines": 19, "removedLines": 6, "hash": "15f63eb1a8861ae2"}
+{"type": "edit", "t": 1782322596665, "rel": "src\\streamcore\\windows.py", "bytes": 3626, "totalLines": 121, "addedLines": 36, "removedLines": 2, "hash": "3e1829647505edf3"}
