@@ -14,19 +14,33 @@ Must pass `mypy --strict`. (Hint: asyncio.TaskGroup + a bounded primitive.)
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
 
 class Pipeline:
     def __init__(self, source: AsyncIterator[Any]) -> None:
-        raise NotImplementedError
+        self. source: AsyncIterator[Any] = source
+        self._stages: list[tuple[Callable[[Any], Any], bool]] = []
 
     def map(self, fn: Callable[[Any], Any]) -> Pipeline:
-        raise NotImplementedError
+        self._stages.append((fn, False))
+        return self
 
     def filter(self, pred: Callable[[Any], bool]) -> Pipeline:
-        raise NotImplementedError
+        self._stages.append((pred, True))
+        return self
+    
+    def _apply_stages(self, item: Any) -> tuple[bool, Any]:
+        value: Any = item
+        for fn, is_filter in self._stages:
+            if is_filter:
+                if not fn(item):
+                    return (False, None)
+            else:
+                item = fn(item)
+        return (True, item)
 
     async def run(
         self,
@@ -36,4 +50,32 @@ class Pipeline:
     ) -> int:
         """Drive the source through the stages into the sink. Returns the number
         of items dispatched to the sink."""
-        raise NotImplementedError
+        sem = asyncio.Semaphore(max_in_flight)
+        count:0
+        
+        try:
+            async with asyncio.TaskGroup() as tg:
+                async for raw_item in self.source:
+                    keep, transformed = self._apply_stages(raw_item)
+                    if not keep:
+                        continue
+                        await sem.acquire()
+                        count += 1
+                        tg.create_task(self._dispatch(sink, transformed, sem))
+        finally:
+            aclose = getattr(self.source, "aclose", None)
+            if aclose is not None:
+                await aclose()
+
+        return count
+    
+    @staticmethod
+    async def _invoke_sink(
+        sink: Callable[[Any], Awaitable[None]], 
+        item: Any,
+        sem: asyncio.Semaphore,
+    ) -> None:
+        try:
+            await sink(item)
+        finally:
+            sem.release()
